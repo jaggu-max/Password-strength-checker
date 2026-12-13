@@ -78,6 +78,7 @@ app.config.update(
     GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET"),
     GOOGLE_REDIRECT_URI=os.environ.get("GOOGLE_REDIRECT_URI"),
     RENDER_EXTERNAL_URL=os.environ.get("RENDER_EXTERNAL_URL"),
+    CONTACT_EMAIL=os.environ.get("CONTACT_EMAIL", "").strip(),
 )
 app.config["MAX_CONTENT_LENGTH"] = 4 * 1024  # request bodies above 4 KB are rejected
 
@@ -181,6 +182,22 @@ def index():
     if not session.get("user_name"):
         return render_template("login.html", error_message=None, name="")
     return render_template("index.html", model_ready=BUNDLE is not None)
+
+
+@app.get("/privacy")
+def privacy_policy():
+    return render_template(
+        "privacy.html",
+        contact_email=app.config["CONTACT_EMAIL"],
+    )
+
+
+@app.get("/terms")
+def terms_of_service():
+    return render_template(
+        "terms.html",
+        contact_email=app.config["CONTACT_EMAIL"],
+    )
 
 
 @app.route("/login", methods=["GET", "POST"])

@@ -1,0 +1,98 @@
+{% extends "_legal_base.html" %}
+
+{% block title %}Terms of Service | ML Password Checker{% endblock %}
+{% block description %}Terms for using the Password Strength Checker website and its password analysis features.{% endblock %}
+{% block heading %}Terms of Service{% endblock %}
+
+{% block content %}
+<p class="legal-lead">
+  These terms describe the basic conditions for using the Password Strength
+  Checker website and its password-analysis features.
+</p>
+
+<section>
+  <h2>Using the service</h2>
+  <p>
+    You may use the service to explore password-strength feedback for lawful
+    purposes. Do not use it to test passwords that belong to another person
+    unless you have their permission. Do not attempt to disrupt, overload, or
+    gain unauthorized access to the application or its hosting environment.
+  </p>
+</section>
+
+<section>
+  <h2>Your responsibilities</h2>
+  <p>
+    You are responsible for the information you submit and for protecting your
+    accounts and credentials. Do not enter a password you currently use for an
+    important account; use a test value instead. If you use Google Sign-In, your
+    interaction with Google is also subject to Google's terms and policies.
+  </p>
+</section>
+
+<section>
+  <h2>Password-security limitations</h2>
+  <p>
+    Results are estimates produced by a machine-learning model and local
+    pattern, word, and common-password lists. The service does not check whether
+    a password has appeared in a data breach, and it cannot account for every
+    password attack or future technique. A “Strong” result is not a guarantee
+    that a password is safe, unique, or suitable for a particular account.
+  </p>
+  <p>
+    Use a reputable password manager and multi-factor authentication where
+    available. Do not rely on this checker as a substitute for other security
+    measures.
+  </p>
+</section>
+
+<section>
+  <h2>Availability and changes</h2>
+  <p>
+    The service may change, be interrupted, or become unavailable. No uptime,
+    uninterrupted access, or particular result is promised. Features and
+    content may be updated or removed.
+  </p>
+</section>
+
+<section>
+  <h2>Intellectual property</h2>
+  <p>
+    These terms do not transfer ownership of the application's code, design, or
+    content. Any reuse is subject to permissions or licenses that apply to the
+    particular material; these terms do not grant an additional license.
+  </p>
+</section>
+
+<section>
+  <h2>Disclaimer and limitation of liability</h2>
+  <p>
+    The service and its analysis are provided on an “as is” and “as available”
+    basis, without a promise that results will be accurate, complete, or fit for
+    a particular purpose. To the extent permitted by applicable law, the people
+    who make the service available are not liable for indirect or consequential
+    loss arising from its use or from reliance on a password-strength result.
+    Nothing in these terms excludes liability that cannot lawfully be excluded.
+  </p>
+</section>
+
+<section>
+  <h2>Changes to these terms</h2>
+  <p>
+    These terms may be revised as the service changes. Updated terms will be
+    posted on this page. Please review them periodically.
+  </p>
+</section>
+
+<section>
+  <h2>Contact</h2>
+  <p>
+    For questions about these terms, contact:
+    {% if contact_email %}
+    <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
+    {% else %}
+    <span class="contact-placeholder">[Set CONTACT_EMAIL in the deployment environment]</span>
+    {% endif %}
+  </p>
+</section>
+{% endblock %}

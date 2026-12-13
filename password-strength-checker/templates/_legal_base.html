@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#F7F7F5">
+  <meta name="description" content="{% block description %}Legal information for the Password Strength Checker.{% endblock %}">
+  <title>{% block title %}Legal | ML Password Checker{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="legal-page">
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="{{ url_for('index') }}">
+        <span class="brand-mark" aria-hidden="true">P</span>
+        <span>ML Password Checker</span>
+      </a>
+      <nav class="nav legal-nav" aria-label="Primary">
+        <a href="{{ url_for('index') }}">Home</a>
+        <a href="{{ url_for('privacy_policy') }}">Privacy</a>
+        <a href="{{ url_for('terms_of_service') }}">Terms</a>
+      </nav>
+    </div>
+  </header>
+
+  <main class="legal-main">
+    <div class="container legal-container">
+      <p class="eyebrow">POLICY / LEGAL INFORMATION</p>
+      <h1 class="legal-title" id="legal-title">{% block heading %}{% endblock %}</h1>
+      <div class="legal-content">
+        {% block content %}{% endblock %}
+      </div>
+    </div>
+  </main>
+
+  {% include "_footer.html" %}
+</body>
+</html>

@@ -29,10 +29,10 @@ password-strength-checker/
 ├── models/
 │   ├── model.pkl               Saved best model (loaded by Flask)
 │   └── metrics.json            Measured results of all 3 models (shown on the website)
-├── templates/index.html        Frontend page
-├── static/css/style.css        Responsive paper-and-forest technical UI
-├── static/js/app.js            Frontend logic (calls the Flask API)
-├── static/img/mosaic.svg       Repeating technical grid background
+├── templates/                  Application, login, and legal pages
+├── public/static/css/style.css Responsive paper-and-forest technical UI
+├── public/static/js/app.js     Frontend logic (calls the Flask API)
+├── public/static/img/mosaic.svg Repeating technical grid background
 └── tests/                      Unit tests + API integration tests
 ```
 
@@ -176,6 +176,8 @@ these environment variables for the Production environment:
 - `GOOGLE_REDIRECT_URI`: `https://<your-vercel-domain>/login/google/callback`.
 - `FLASK_HTTPS`: `true`.
 - `PASSWORD_CHECKER_LOGIN_PASSWORD`: a non-demo password.
+- `CONTACT_EMAIL` (optional): an official contact email to show on the legal
+  pages. If omitted, the pages show a configuration placeholder.
 
 Register the exact `GOOGLE_REDIRECT_URI` in the Google Cloud OAuth client's
 Authorized redirect URIs. Set variables separately for Preview only if you
@@ -250,6 +252,8 @@ Rows with broken CSV formatting are skipped, nulls and duplicates are removed, a
 | GET / POST | `/login` | Sign in with a name and the configured demo password |
 | GET | `/login/google` | Start Google OpenID Connect sign-in |
 | GET | `/login/google/callback` | Verify Google sign-in and create a session |
+| GET | `/privacy` | Public privacy policy |
+| GET | `/terms` | Public terms of service |
 | GET | `/welcome` | Personalized welcome screen |
 | POST | `/logout` | End the current session |
 | POST | `/api/check` | Authenticated JSON body `{"password": "..."}` → category, class probability, suggestions, analysis |

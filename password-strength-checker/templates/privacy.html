@@ -1,0 +1,141 @@
+{% extends "_legal_base.html" %}
+
+{% block title %}Privacy Policy | ML Password Checker{% endblock %}
+{% block description %}How the Password Strength Checker handles submitted passwords, sign-in details, sessions, and service data.{% endblock %}
+{% block heading %}Privacy Policy{% endblock %}
+
+{% block content %}
+<p class="legal-lead">
+  This policy describes how the Password Strength Checker handles information
+  when you use its password analysis and sign-in features.
+</p>
+
+<section>
+  <h2>Information the application receives</h2>
+  <ul>
+    <li>
+      <strong>Password analysis:</strong> When you request a check, your browser
+      sends the entered value to this application's Flask server. The server
+      derives features such as length, character classes, repetition, sequences,
+      dictionary matches, and common-password matches, then returns a strength
+      category and related analysis.
+    </li>
+    <li>
+      <strong>Local sign-in:</strong> The sign-in form sends the name and shared
+      access password you enter. The server compares the password with its
+      configured value; after successful sign-in, the name is placed in the
+      session. The submitted access password is not saved by the application.
+    </li>
+    <li>
+      <strong>Google Sign-In:</strong> If you choose Google Sign-In, Google
+      authenticates you and provides the OpenID Connect profile information
+      requested by the app: a stable account identifier, name, email address,
+      email-verification status, and, when available, a profile-picture URL.
+      The app uses the verified account details for the signed-in session.
+    </li>
+    <li>
+      <strong>Technical information:</strong> The app itself has no analytics
+      integration or user database. The hosting provider (such as Vercel or
+      Render) and your browser may process connection and diagnostic information
+      needed to deliver the site; their own policies govern that processing.
+    </li>
+  </ul>
+</section>
+
+<section>
+  <h2>How password inputs are used</h2>
+  <p>
+    A password check is sent in the body of a same-origin request to the
+    application's <code>/api/check</code> endpoint. The app processes it in
+    memory to calculate a prediction and suggestions. The application code does
+    not write submitted passwords to a database or file, place them in browser
+    local storage, include them in its own request-body logs, or send them to
+    Google or an analytics service. The API response contains analysis results,
+    not the submitted password.
+  </p>
+  <p>
+    The value remains in the page's password field until you clear it, navigate
+    away, or close the page. During a request, transient copies may exist in
+    server-process memory; the app does not implement memory wiping. Hosting
+    infrastructure processes requests to serve the app, and its own logging and
+    retention practices are controlled by that provider.
+  </p>
+  <p>
+    The service worker caches static site assets and an offline page. It does
+    not cache password-check API responses or authenticated page navigations.
+  </p>
+</section>
+
+<section>
+  <h2>Cookies, sessions, and authentication</h2>
+  <p>
+    Flask uses a signed session cookie to keep you signed in. Depending on the
+    sign-in method, it can contain your name and, for Google Sign-In, the Google
+    account identifier, verified email, authentication provider, and an HTTPS
+    profile-picture URL. Flask signs the cookie but does not encrypt its
+    contents. OAuth access tokens are not stored in the session.
+  </p>
+  <p>
+    The cookie is configured as HttpOnly and SameSite=Lax. Its Secure flag is
+    enabled when <code>FLASK_HTTPS=true</code>. Permanent sessions are
+    configured with an eight-hour lifetime; signing out clears the session.
+    You can also remove the cookie through your browser settings.
+  </p>
+</section>
+
+<section>
+  <h2>Storage, retention, and security</h2>
+  <p>
+    The application does not have an account database. It keeps submitted
+    password-check values only while processing the request, and keeps sign-in
+    profile values in the browser's signed session cookie until that session
+    expires or is cleared. The application code does not define retention
+    periods for hosting-provider logs.
+  </p>
+  <p>
+    On a deployed HTTPS site, configure secure cookies and protect server
+    environment variables. No method of transmission or storage can be
+    guaranteed completely secure; avoid submitting a password that you
+    currently use for an important account.
+  </p>
+</section>
+
+<section>
+  <h2>Third-party services</h2>
+  <p>
+    Google processes sign-in requests under Google's own privacy terms. The
+    pages also load fonts from Google Fonts, which means the browser may contact
+    Google to retrieve those font files. Vercel or Render may host the
+    application and process infrastructure data under their respective
+    policies. The app does not send password-check inputs to these services as
+    part of its analysis flow.
+  </p>
+</section>
+
+<section>
+  <h2>Your choices and requests</h2>
+  <p>
+    You can sign out to clear the app session or remove its cookie in your
+    browser. There is no registration flow or server-side account database in
+    this project. For questions or requests concerning information handled by
+    the app, contact:
+    {% if contact_email %}
+    <a href="mailto:{{ contact_email }}">{{ contact_email }}</a>
+    {% else %}
+    <span class="contact-placeholder">[Set CONTACT_EMAIL in the deployment environment]</span>
+    {% endif %}
+  </p>
+  <p>
+    Any rights available to you depend on the laws that apply to your
+    circumstances.
+  </p>
+</section>
+
+<section>
+  <h2>Changes to this policy</h2>
+  <p>
+    This policy may be updated as the application changes. Please review this
+    page periodically for the current version.
+  </p>
+</section>
+{% endblock %}

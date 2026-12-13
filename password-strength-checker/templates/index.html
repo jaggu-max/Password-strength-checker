@@ -304,12 +304,7 @@
 
   </main>
 
-  <footer class="site-footer">
-    <div class="container">
-      <p>Machine Learning-Based Password Strength Checker &middot; Python, Flask, scikit-learn, Pandas, NumPy</p>
-      <a class="footer-home" href="{{ url_for('index') }}">Home</a>
-    </div>
-  </footer>
+  {% include "_footer.html" %}
 
   <script src="{{ url_for('static', filename='js/app.js', v=2) }}" defer></script>
 </body>

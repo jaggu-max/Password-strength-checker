@@ -304,5 +304,50 @@ class TestAuthentication(unittest.TestCase):
         self.assertNotIn('credentials: "omit"', script)
 
 
+class TestLegalPages(unittest.TestCase):
+    def setUp(self):
+        self.client = app.test_client()
+
+    def test_privacy_and_terms_are_public(self):
+        for route, heading in (
+            ("/privacy", b"Privacy Policy"),
+            ("/terms", b"Terms of Service"),
+        ):
+            with self.subTest(route=route):
+                response = self.client.get(route)
+                self.assertEqual(response.status_code, 200)
+                self.assertIn(heading, response.data)
+                self.assertIn(b'name="viewport"', response.data)
+                self.assertNotIn(b"login/google", response.data)
+
+    def test_legal_pages_use_configured_contact_email(self):
+        with patch.dict(app.config, {"CONTACT_EMAIL": "support@example.com"}):
+            for route in ("/privacy", "/terms"):
+                with self.subTest(route=route):
+                    response = self.client.get(route)
+                    self.assertIn(b'mailto:support@example.com', response.data)
+                    self.assertIn(b"support@example.com", response.data)
+
+        with patch.dict(app.config, {"CONTACT_EMAIL": ""}):
+            response = self.client.get("/privacy")
+        self.assertIn(b"Set CONTACT_EMAIL in the deployment environment", response.data)
+
+    def test_footer_links_render_on_login_and_signed_in_pages(self):
+        login = self.client.get("/")
+        self.assertIn(b'href="/privacy"', login.data)
+        self.assertIn(b'href="/terms"', login.data)
+
+        with self.client.session_transaction() as browser_session:
+            browser_session["user_name"] = "Test User"
+        dashboard = self.client.get("/")
+        self.assertEqual(dashboard.status_code, 200)
+        self.assertIn(b'href="/privacy"', dashboard.data)
+        self.assertIn(b'href="/terms"', dashboard.data)
+        welcome = self.client.get("/welcome")
+        self.assertEqual(welcome.status_code, 200)
+        self.assertIn(b'href="/privacy"', welcome.data)
+        self.assertIn(b'href="/terms"', welcome.data)
+
+
 if __name__ == "__main__":
     unittest.main()

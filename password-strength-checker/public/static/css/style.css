@@ -800,3 +800,79 @@ code { color: var(--forest); background: rgba(26, 60, 43, .06); border-color: va
 @media (prefers-reduced-motion: reduce) {
   .node-coral, .node-mint, .node-gold, .auth-shell, .welcome-orbit, .wave { animation: none !important; }
 }
+
+.site-footer .footer-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px 28px;
+}
+.site-footer .footer-copy { max-width: 62ch; }
+.site-footer .footer-links {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 18px;
+}
+.site-footer .footer-links a {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+  color: var(--forest);
+  text-decoration: none;
+}
+.site-footer .footer-links a:hover { text-decoration: underline; }
+.site-footer .footer-links .footer-home { margin-top: 0; }
+
+.legal-main { padding: clamp(42px, 8vw, 92px) 0 72px; }
+.legal-container { max-width: 900px; }
+.legal-title {
+  margin: 0 0 30px;
+  font-size: clamp(2.8rem, 8vw, 5.7rem);
+  font-weight: 600;
+  line-height: .96;
+}
+.legal-content {
+  max-width: 820px;
+  border-top: 1px solid var(--hairline);
+  padding-top: 26px;
+}
+.legal-lead {
+  margin-bottom: 34px;
+  color: #555851;
+  font-size: clamp(1.02rem, 2.4vw, 1.25rem);
+  line-height: 1.7;
+}
+.legal-content section { margin: 0 0 34px; }
+.legal-content h2 {
+  margin: 0 0 12px;
+  font-size: clamp(1.15rem, 2.8vw, 1.5rem);
+  letter-spacing: -.025em;
+}
+.legal-content p, .legal-content li {
+  max-width: 76ch;
+  color: #555851;
+  font-size: .98rem;
+  line-height: 1.8;
+}
+.legal-content ul { padding-left: 1.3rem; }
+.legal-content li + li { margin-top: 10px; }
+.legal-content strong { color: var(--forest); }
+.legal-content a { color: var(--forest); text-underline-offset: .2em; }
+.contact-placeholder {
+  overflow-wrap: anywhere;
+  font-family: var(--mono);
+  font-size: .86em;
+}
+
+@media (max-width: 720px) {
+  .site-footer .footer-inner { align-items: flex-start; flex-direction: column; }
+  .legal-main { padding-top: 44px; }
+}
+@media (max-width: 520px) {
+  .site-footer .footer-links { gap: 4px 14px; }
+  .site-footer .footer-links a { min-height: 44px; }
+  .legal-title { margin-bottom: 24px; font-size: clamp(2.7rem, 13vw, 4rem); }
+  .legal-content { padding-top: 20px; }
+  .legal-content p, .legal-content li { font-size: .92rem; }
+}
