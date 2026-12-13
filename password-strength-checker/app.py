@@ -23,6 +23,7 @@ from dotenv import load_dotenv
 import joblib
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.flask_client import OAuth
+from requests.exceptions import RequestException
 from flask import (
     Flask,
     jsonify,
@@ -74,9 +75,9 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("FLASK_HTTPS", "").lower() == "true",
     PERMANENT_SESSION_LIFETIME=timedelta(hours=8),
-    GOOGLE_CLIENT_ID=os.environ.get("GOOGLE_CLIENT_ID"),
-    GOOGLE_CLIENT_SECRET=os.environ.get("GOOGLE_CLIENT_SECRET"),
-    GOOGLE_REDIRECT_URI=os.environ.get("GOOGLE_REDIRECT_URI"),
+    GOOGLE_CLIENT_ID=(os.environ.get("GOOGLE_CLIENT_ID") or "").strip() or None,
+    GOOGLE_CLIENT_SECRET=(os.environ.get("GOOGLE_CLIENT_SECRET") or "").strip() or None,
+    GOOGLE_REDIRECT_URI=(os.environ.get("GOOGLE_REDIRECT_URI") or "").strip() or None,
     RENDER_EXTERNAL_URL=os.environ.get("RENDER_EXTERNAL_URL"),
     CONTACT_EMAIL=os.environ.get("CONTACT_EMAIL", "").strip(),
 )
@@ -176,6 +177,16 @@ def google_login_error(message, status):
     ), status
 
 
+def missing_google_oauth_settings():
+    setting_names = ("GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET")
+    return [name for name in setting_names if not app.config.get(name)]
+
+
+def google_oauth_deployment_context():
+    deployment_url = os.environ.get("VERCEL_URL")
+    return f"Vercel deployment {deployment_url}" if deployment_url else "this server"
+
+
 # ------------------------------------------------------------------- routes
 @app.get("/")
 def index():
@@ -225,17 +236,47 @@ def login():
 
 @app.get("/login/google")
 def login_google():
-    if not app.config["GOOGLE_CLIENT_ID"] or not app.config["GOOGLE_CLIENT_SECRET"]:
+    missing_settings = missing_google_oauth_settings()
+    if missing_settings:
+        app.logger.error(
+            "Google OAuth authorization unavailable on %s; "
+            "missing environment variable(s): %s",
+            google_oauth_deployment_context(),
+            ", ".join(missing_settings),
+        )
         return google_login_error(
             "Google sign-in is not configured on this server.", 503
         )
-    if os.environ.get("VERCEL") and not app.config["GOOGLE_REDIRECT_URI"]:
+    missing_redirect_uri = (
+        bool(os.environ.get("VERCEL"))
+        and not app.config["GOOGLE_REDIRECT_URI"]
+    )
+    if missing_redirect_uri:
+        app.logger.error(
+            "Google OAuth authorization unavailable on %s; "
+            "missing environment variable: GOOGLE_REDIRECT_URI",
+            google_oauth_deployment_context(),
+        )
         return google_login_error(
             "Google sign-in redirect URI is not configured on this server.", 503
         )
     try:
-        return google.authorize_redirect(google_callback_uri())
-    except OAuthError:
+        response = google.authorize_redirect(google_callback_uri())
+        app.logger.info("Google OAuth authorization redirect initiated.")
+        return response
+    except OAuthError as exc:
+        app.logger.warning(
+            "Google OAuth authorization redirect failed (%s).",
+            type(exc).__name__,
+        )
+        return google_login_error(
+            "Google sign-in could not be started. Please try again.", 502
+        )
+    except RequestException as exc:
+        app.logger.error(
+            "Google OAuth authorization metadata request failed (%s).",
+            type(exc).__name__,
+        )
         return google_login_error(
             "Google sign-in could not be started. Please try again.", 502
         )
@@ -243,15 +284,34 @@ def login_google():
 
 @app.get("/login/google/callback")
 def google_callback():
-    if not app.config["GOOGLE_CLIENT_ID"] or not app.config["GOOGLE_CLIENT_SECRET"]:
+    missing_settings = missing_google_oauth_settings()
+    if missing_settings:
+        app.logger.error(
+            "Google OAuth callback unavailable on %s; "
+            "missing environment variable(s): %s",
+            google_oauth_deployment_context(),
+            ", ".join(missing_settings),
+        )
         return google_login_error(
             "Google sign-in is not configured on this server.", 503
         )
     try:
         token = google.authorize_access_token()
-    except OAuthError:
+    except OAuthError as exc:
+        app.logger.warning(
+            "Google OAuth callback failed (%s).",
+            type(exc).__name__,
+        )
         return google_login_error(
             "Google sign-in was not completed. Please try again.", 400
+        )
+    except RequestException as exc:
+        app.logger.error(
+            "Google OAuth token or user-info request failed (%s).",
+            type(exc).__name__,
+        )
+        return google_login_error(
+            "Google sign-in could not be completed. Please try again.", 502
         )
 
     userinfo = token.get("userinfo") if isinstance(token, dict) else None
@@ -263,6 +323,9 @@ def google_callback():
         or not userinfo["email"]
         or userinfo.get("email_verified") is not True
     ):
+        app.logger.warning(
+            "Google OAuth callback rejected: missing or unverified profile fields."
+        )
         return google_login_error(
             "Google did not provide a verified account. Please try again.", 400
         )
@@ -278,6 +341,7 @@ def google_callback():
         session["user_picture"] = picture
     session["auth_provider"] = "google"
     session.permanent = True
+    app.logger.info("Google OAuth callback completed; authenticated session created.")
     return redirect(url_for("index"))
 
 

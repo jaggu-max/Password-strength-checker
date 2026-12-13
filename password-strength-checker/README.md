@@ -180,8 +180,13 @@ these environment variables for the Production environment:
   pages. If omitted, the pages show a configuration placeholder.
 
 Register the exact `GOOGLE_REDIRECT_URI` in the Google Cloud OAuth client's
-Authorized redirect URIs. Set variables separately for Preview only if you
-also register each Preview callback URL with Google.
+Authorized redirect URIs. Start Google sign-in from the same stable Vercel
+hostname configured in `GOOGLE_REDIRECT_URI`; do not start on a deployment
+preview URL and return to Production, because the callback runs in the target
+deployment's environment and OAuth state is held in the session cookie. If
+testing Preview deployments, configure their OAuth variables and matching
+callback URL in the Preview environment, and authorize that exact URL in
+Google Cloud Console. Keep `FLASK_SECRET_KEY` stable for each environment.
 
 ### Re-train the models (optional)
 

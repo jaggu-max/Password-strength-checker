@@ -4,7 +4,11 @@ import os
 import subprocess
 import sys
 import unittest
+from urllib.parse import parse_qs, urlsplit
 from unittest.mock import patch
+
+from authlib.integrations.base_client.errors import OAuthError
+from requests.exceptions import RequestException
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app import app, BUNDLE, google  # noqa: E402
@@ -48,6 +52,48 @@ class TestDeploymentConfiguration(unittest.TestCase):
             "PASSWORD_CHECKER_LOGIN_PASSWORD must be configured",
             missing_login_password.stderr,
         )
+
+    def test_vercel_oauth_environment_is_loaded_and_registered(self):
+        project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = os.environ.copy()
+        for key in (
+            "FLASK_SECRET_KEY",
+            "PASSWORD_CHECKER_SECRET_KEY",
+            "PASSWORD_CHECKER_LOGIN_PASSWORD",
+            "GOOGLE_CLIENT_ID",
+            "GOOGLE_CLIENT_SECRET",
+            "GOOGLE_REDIRECT_URI",
+            "RENDER",
+        ):
+            env.pop(key, None)
+        env.update({
+            "VERCEL": "1",
+            "PYTHON_DOTENV_DISABLED": "1",
+            "FLASK_SECRET_KEY": "test-only-session-key",
+            "PASSWORD_CHECKER_LOGIN_PASSWORD": "test-only-login-password",
+            "GOOGLE_CLIENT_ID": "test-only-client-id",
+            "GOOGLE_CLIENT_SECRET": "test-only-client-secret",
+            "GOOGLE_REDIRECT_URI": "https://checker.example/login/google/callback",
+        })
+        script = (
+            "from app import app, google; "
+            "print(all((app.secret_key == 'test-only-session-key', "
+            "app.config['GOOGLE_REDIRECT_URI'] == "
+            "'https://checker.example/login/google/callback', "
+            "google.client_id == 'test-only-client-id', "
+            "google.client_secret == 'test-only-client-secret')))"
+        )
+        result = subprocess.run(
+            [sys.executable, "-B", "-c", script],
+            cwd=project_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(result.stdout.strip(), "True")
+        self.assertNotIn("test-only-client-secret", result.stdout + result.stderr)
 
 
 @unittest.skipIf(BUNDLE is None, "model.pkl missing - run python ml/train_model.py first")
@@ -154,9 +200,13 @@ class TestAuthentication(unittest.TestCase):
             "GOOGLE_CLIENT_ID": None,
             "GOOGLE_CLIENT_SECRET": None,
         }):
-            response = self.client.get("/login/google")
+            with self.assertLogs(app.logger, level="ERROR") as captured:
+                response = self.client.get("/login/google")
         self.assertEqual(response.status_code, 503)
         self.assertIn(b"Google sign-in is not configured", response.data)
+        log_output = "\n".join(captured.output)
+        self.assertIn("GOOGLE_CLIENT_ID", log_output)
+        self.assertIn("GOOGLE_CLIENT_SECRET", log_output)
 
     def test_google_login_uses_render_backend_callback(self):
         with patch.dict(app.config, {
@@ -196,6 +246,35 @@ class TestAuthentication(unittest.TestCase):
         self.assertEqual(response.status_code, 302)
         authorize_redirect.assert_called_once_with(callback_uri)
 
+    def test_google_login_redirects_to_google_authorization_endpoint(self):
+        callback_uri = "https://password-checker.example/login/google/callback"
+        with patch.dict(app.config, {
+            "GOOGLE_CLIENT_ID": "test-client-id",
+            "GOOGLE_CLIENT_SECRET": "test-client-secret",
+            "GOOGLE_REDIRECT_URI": callback_uri,
+        }):
+            with patch.dict(os.environ, {"VERCEL": "1"}):
+                with patch.object(google, "client_id", "test-client-id"):
+                    with patch.object(google, "client_secret", "test-client-secret"):
+                        with patch.object(
+                            google,
+                            "load_server_metadata",
+                            return_value={
+                                "authorization_endpoint":
+                                    "https://accounts.google.com/o/oauth2/v2/auth"
+                            },
+                        ):
+                            response = self.client.get("/login/google")
+
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(
+            urlsplit(response.location).netloc,
+            "accounts.google.com",
+        )
+        query = parse_qs(urlsplit(response.location).query)
+        self.assertEqual(query["client_id"], ["test-client-id"])
+        self.assertEqual(query["redirect_uri"], [callback_uri])
+
     def test_vercel_google_login_requires_configured_callback(self):
         with patch.dict(app.config, {
             "GOOGLE_CLIENT_ID": "test-client-id",
@@ -203,10 +282,12 @@ class TestAuthentication(unittest.TestCase):
             "GOOGLE_REDIRECT_URI": None,
         }):
             with patch.dict(os.environ, {"VERCEL": "1"}):
-                response = self.client.get("/login/google")
+                with self.assertLogs(app.logger, level="ERROR") as captured:
+                    response = self.client.get("/login/google")
 
         self.assertEqual(response.status_code, 503)
         self.assertIn(b"redirect URI is not configured", response.data)
+        self.assertIn("GOOGLE_REDIRECT_URI", "\n".join(captured.output))
 
     def test_google_login_uses_local_backend_callback(self):
         with patch.dict(app.config, {
@@ -259,6 +340,61 @@ class TestAuthentication(unittest.TestCase):
         dashboard = self.client.get("/")
         self.assertIn(b"Google User / WORKSPACE", dashboard.data)
         self.assertIn(b"google@example.com", dashboard.data)
+
+    def test_google_callback_logs_missing_settings_without_values(self):
+        with patch.dict(app.config, {
+            "GOOGLE_CLIENT_ID": "test-client-id",
+            "GOOGLE_CLIENT_SECRET": None,
+        }):
+            with self.assertLogs(app.logger, level="ERROR") as captured:
+                response = self.client.get("/login/google/callback")
+
+        self.assertEqual(response.status_code, 503)
+        log_output = "\n".join(captured.output)
+        self.assertIn("GOOGLE_CLIENT_SECRET", log_output)
+        self.assertNotIn("GOOGLE_CLIENT_ID", log_output)
+        self.assertNotIn("client-secret", log_output)
+
+    def test_google_callback_logs_authlib_error_without_details(self):
+        with patch.dict(app.config, {
+            "GOOGLE_CLIENT_ID": "test-client-id",
+            "GOOGLE_CLIENT_SECRET": "test-client-secret",
+        }):
+            with patch.object(
+                google,
+                "authorize_access_token",
+                side_effect=OAuthError(
+                    "invalid_grant",
+                    "sensitive provider description",
+                ),
+            ):
+                with self.assertLogs(app.logger, level="WARNING") as captured:
+                    response = self.client.get("/login/google/callback")
+
+        self.assertEqual(response.status_code, 400)
+        log_output = "\n".join(captured.output)
+        self.assertIn("Google OAuth callback failed", log_output)
+        self.assertNotIn("sensitive provider description", log_output)
+        self.assertNotIn("test-client-secret", log_output)
+
+    def test_google_callback_logs_network_error_without_details(self):
+        with patch.dict(app.config, {
+            "GOOGLE_CLIENT_ID": "test-client-id",
+            "GOOGLE_CLIENT_SECRET": "test-client-secret",
+        }):
+            with patch.object(
+                google,
+                "authorize_access_token",
+                side_effect=RequestException("sensitive transport details"),
+            ):
+                with self.assertLogs(app.logger, level="ERROR") as captured:
+                    response = self.client.get("/login/google/callback")
+
+        self.assertEqual(response.status_code, 502)
+        log_output = "\n".join(captured.output)
+        self.assertIn("Google OAuth token or user-info request failed", log_output)
+        self.assertNotIn("sensitive transport details", log_output)
+        self.assertNotIn("test-client-secret", log_output)
 
     def test_login_rejects_incorrect_password(self):
         response = self.client.post(
