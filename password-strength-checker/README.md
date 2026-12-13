@@ -96,26 +96,32 @@ requests are never cached, so checking passwords still requires a connection.
 
 ### Google OAuth setup
 
-The Flask backend is deployed separately from the Vercel frontend. The
-repository's `render.yaml` configures a Render web service named
-`password-strength-checker`; its Render backend URL is
-`https://password-strength-checker.onrender.com`. Google login uses the
-backend callback, never the Vercel domain. Render's `RENDER_EXTERNAL_URL` is
-used to construct the callback automatically; `GOOGLE_REDIRECT_URI` can
-optionally override it.
+Google login is handled by this Flask application using Authlib. Set
+`GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `FLASK_SECRET_KEY`, and
+`GOOGLE_REDIRECT_URI` in the hosting provider's environment settings. Do not
+put real values in `.env.example` or commit them.
 
-In Google Cloud Console, add these **Authorized redirect URIs** to the Web
-OAuth client:
+When deploying this Flask app to Vercel, set the Vercel project's **Root
+Directory** to `password-strength-checker`. Set `GOOGLE_REDIRECT_URI` to the
+exact HTTPS callback URL for the deployed app:
 
 ```text
 http://127.0.0.1:5000/login/google/callback
-https://password-strength-checker.onrender.com/login/google/callback
+https://<your-vercel-domain>/login/google/callback
 ```
 
-The currently configured Vercel callback is not the Flask callback and should
-not be used for this backend flow. If Render shows a different service URL in
-its dashboard, use that URL instead. Add your Google account as a test user if
-the OAuth consent screen is still in testing mode.
+Add the same callback URL to the Google Cloud Console Web OAuth client's
+**Authorized redirect URIs**. For local development, also register the
+localhost callback. Vercel Preview deployments have different hostnames; to
+use Google sign-in in Preview, set that Preview URL as `GOOGLE_REDIRECT_URI`
+and register its exact callback URL too.
+
+For the existing Render deployment, Google login uses the Flask backend
+callback, not a separate Vercel frontend URL. Render's `RENDER_EXTERNAL_URL`
+can construct the callback when `GOOGLE_REDIRECT_URI` is unset. If Render
+shows a different service URL, use that host in Google Cloud Console instead.
+Add your Google account as a test user if the OAuth consent screen is still in
+testing mode.
 
 To test locally, start the app, visit **http://127.0.0.1:5000**, and select
 **Continue with Google**. After consent, you should arrive at the password
@@ -157,6 +163,23 @@ service's public URL in Render and make sure its callback URI is listed in
 Google Cloud Console's Authorized redirect URIs. The currently configured
 Render hostname returned HTTP 502 during this implementation, so verify the
 service is healthy before testing OAuth.
+
+### Deploy to Vercel
+
+The Vercel project Root Directory must be `password-strength-checker`. Vercel
+uses the Flask app in `app.py` as its Python function, serves frontend assets
+from `public/`, and uses the Python version in `.python-version`. Configure
+these environment variables for the Production environment:
+
+- `FLASK_SECRET_KEY`: a long, unique random value.
+- `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`: from the Google Cloud Web OAuth client.
+- `GOOGLE_REDIRECT_URI`: `https://<your-vercel-domain>/login/google/callback`.
+- `FLASK_HTTPS`: `true`.
+- `PASSWORD_CHECKER_LOGIN_PASSWORD`: a non-demo password.
+
+Register the exact `GOOGLE_REDIRECT_URI` in the Google Cloud OAuth client's
+Authorized redirect URIs. Set variables separately for Preview only if you
+also register each Preview callback URL with Google.
 
 ### Re-train the models (optional)
 

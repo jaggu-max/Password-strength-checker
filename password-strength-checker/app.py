@@ -19,12 +19,10 @@ from datetime import timedelta
 from functools import wraps
 from urllib.parse import urlparse
 from dotenv import load_dotenv
-load_dotenv()
 
 import joblib
 from authlib.integrations.base_client.errors import OAuthError
 from authlib.integrations.flask_client import OAuth
-from dotenv import load_dotenv
 from flask import (
     Flask,
     jsonify,
@@ -46,20 +44,31 @@ from ml.feature_extraction import (
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 MODEL_PATH = os.path.join(BASE_DIR, "models", "model.pkl")
 METRICS_PATH = os.path.join(BASE_DIR, "models", "metrics.json")
+STATIC_DIR = os.path.join(BASE_DIR, "public", "static")
 
 load_dotenv(os.path.join(BASE_DIR, ".env"))
 
 MAX_PASSWORD_LENGTH = 128
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    static_folder=STATIC_DIR,
+    static_url_path="/static",
+)
 secret_key = (
     os.environ.get("FLASK_SECRET_KEY")
     or os.environ.get("PASSWORD_CHECKER_SECRET_KEY")
 )
-if os.environ.get("RENDER") and not secret_key:
-    raise RuntimeError("FLASK_SECRET_KEY must be configured on Render.")
+deployed_environment = bool(os.environ.get("RENDER") or os.environ.get("VERCEL"))
+if deployed_environment and not secret_key:
+    raise RuntimeError("FLASK_SECRET_KEY must be configured on the deployed service.")
 app.secret_key = secret_key or os.urandom(32)
-LOGIN_PASSWORD = os.environ.get("PASSWORD_CHECKER_LOGIN_PASSWORD", "Admin@123")
+LOGIN_PASSWORD = os.environ.get("PASSWORD_CHECKER_LOGIN_PASSWORD")
+if deployed_environment and not LOGIN_PASSWORD:
+    raise RuntimeError(
+        "PASSWORD_CHECKER_LOGIN_PASSWORD must be configured on the deployed service."
+    )
+LOGIN_PASSWORD = LOGIN_PASSWORD or "Admin@123"
 app.config.update(
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -141,7 +150,7 @@ def add_headers(resp):
 @app.get("/service-worker.js")
 def service_worker():
     response = send_from_directory(
-        os.path.join(BASE_DIR, "static", "js"),
+        os.path.join(STATIC_DIR, "js"),
         "service-worker.js",
         mimetype="application/javascript",
     )
@@ -202,6 +211,10 @@ def login_google():
     if not app.config["GOOGLE_CLIENT_ID"] or not app.config["GOOGLE_CLIENT_SECRET"]:
         return google_login_error(
             "Google sign-in is not configured on this server.", 503
+        )
+    if os.environ.get("VERCEL") and not app.config["GOOGLE_REDIRECT_URI"]:
+        return google_login_error(
+            "Google sign-in redirect URI is not configured on this server.", 503
         )
     try:
         return google.authorize_redirect(google_callback_uri())

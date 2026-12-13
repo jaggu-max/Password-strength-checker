@@ -1,12 +1,53 @@
 """Phase 2 - Integration testing: Flask routes trigger ML predictions (200 OK)."""
 import json
 import os
+import subprocess
 import sys
 import unittest
 from unittest.mock import patch
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from app import app, BUNDLE, google  # noqa: E402
+
+
+class TestDeploymentConfiguration(unittest.TestCase):
+    def test_vercel_requires_runtime_secrets(self):
+        project_dir = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        env = os.environ.copy()
+        for key in (
+            "FLASK_SECRET_KEY",
+            "PASSWORD_CHECKER_SECRET_KEY",
+            "PASSWORD_CHECKER_LOGIN_PASSWORD",
+            "RENDER",
+        ):
+            env.pop(key, None)
+        env.update({"VERCEL": "1", "PYTHON_DOTENV_DISABLED": "1"})
+
+        missing_session_key = subprocess.run(
+            [sys.executable, "-B", "-c", "import app"],
+            cwd=project_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(missing_session_key.returncode, 0)
+        self.assertIn("FLASK_SECRET_KEY must be configured", missing_session_key.stderr)
+
+        env["FLASK_SECRET_KEY"] = "test-only-session-key"
+        missing_login_password = subprocess.run(
+            [sys.executable, "-B", "-c", "import app"],
+            cwd=project_dir,
+            env=env,
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        self.assertNotEqual(missing_login_password.returncode, 0)
+        self.assertIn(
+            "PASSWORD_CHECKER_LOGIN_PASSWORD must be configured",
+            missing_login_password.stderr,
+        )
 
 
 @unittest.skipIf(BUNDLE is None, "model.pkl missing - run python ml/train_model.py first")
@@ -136,6 +177,37 @@ class TestAuthentication(unittest.TestCase):
             "https://password-strength-checker.onrender.com/login/google/callback"
         )
 
+    def test_google_login_uses_configured_vercel_callback(self):
+        callback_uri = "https://password-checker.example/login/google/callback"
+        with patch.dict(app.config, {
+            "GOOGLE_CLIENT_ID": "test-client-id",
+            "GOOGLE_CLIENT_SECRET": "test-client-secret",
+            "GOOGLE_REDIRECT_URI": callback_uri,
+            "RENDER_EXTERNAL_URL": None,
+        }):
+            with patch.dict(os.environ, {"VERCEL": "1"}):
+                with patch.object(
+                    google,
+                    "authorize_redirect",
+                    return_value=app.response_class("", status=302),
+                ) as authorize_redirect:
+                    response = self.client.get("/login/google")
+
+        self.assertEqual(response.status_code, 302)
+        authorize_redirect.assert_called_once_with(callback_uri)
+
+    def test_vercel_google_login_requires_configured_callback(self):
+        with patch.dict(app.config, {
+            "GOOGLE_CLIENT_ID": "test-client-id",
+            "GOOGLE_CLIENT_SECRET": "test-client-secret",
+            "GOOGLE_REDIRECT_URI": None,
+        }):
+            with patch.dict(os.environ, {"VERCEL": "1"}):
+                response = self.client.get("/login/google")
+
+        self.assertEqual(response.status_code, 503)
+        self.assertIn(b"redirect URI is not configured", response.data)
+
     def test_google_login_uses_local_backend_callback(self):
         with patch.dict(app.config, {
             "GOOGLE_CLIENT_ID": "test-client-id",
@@ -224,7 +296,7 @@ class TestAuthentication(unittest.TestCase):
     def test_password_checker_api_request_keeps_session_credentials(self):
         script_path = os.path.join(
             os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
-            "static", "js", "app.js",
+            "public", "static", "js", "app.js",
         )
         with open(script_path, encoding="utf-8") as script_file:
             script = script_file.read()
